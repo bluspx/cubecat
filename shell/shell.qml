@@ -1,0 +1,263 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import Quickshell.Io
+
+ShellRoot {
+    id: shellRoot
+
+    // Shared global compositor coordinates across all monitors
+    property string currentSkinDir: "file://" + Quickshell.env("HOME") + "/projects/minecraft-cat/assets/mc_skins/rendered/jellie"
+    property bool cursorInitialized: false
+
+    // Raw & smoothed global cursor position
+    property real rawMouseX: 600
+    property real rawMouseY: 450
+    property real smoothMouseX: 600
+    property real smoothMouseY: 450
+
+    // Cat center in global screen coordinates
+    property real catCenterX: 540
+    property real catCenterY: 450
+    property real vx: 0
+    property real vy: 0
+
+    // Oneko-inspired behavior state machine:
+    // "chasing", "alert", "idle_stand", "idle_sit", "idle_groom", "idle_sleep"
+    property string behaviorState: "idle_stand"
+    property real idleSeconds: 0.0
+    property real alertSeconds: 0.0
+    property real groomCooldown: 3.2
+    property real groomRemaining: 0.0
+    property real walkPhase: 0.0
+    property bool facingLeft: true
+    property real flipCooldown: 0.0
+
+    // Tuning constants for lifelike feline motion
+    readonly property real stopDistance: 44.0
+    readonly property real wakeDistance: 68.0
+    readonly property real maxChaseSpeed: 680.0
+    readonly property real minChaseSpeed: 65.0
+
+    FrameAnimation {
+        running: shellRoot.cursorInitialized
+        onTriggered: {
+            var dt = Math.min(frameTime, 0.05)
+            if (dt <= 0) return
+
+            if (shellRoot.flipCooldown > 0) {
+                shellRoot.flipCooldown = Math.max(0, shellRoot.flipCooldown - dt)
+            }
+
+            // Interpolate 125Hz cursor polling smoothly up to display refresh rate (e.g. 144Hz)
+            var mouseAlpha = Math.min(1.0, 38.0 * dt)
+            shellRoot.smoothMouseX += (shellRoot.rawMouseX - shellRoot.smoothMouseX) * mouseAlpha
+            shellRoot.smoothMouseY += (shellRoot.rawMouseY - shellRoot.smoothMouseY) * mouseAlpha
+
+            var dx = shellRoot.smoothMouseX - shellRoot.catCenterX
+            var dy = shellRoot.smoothMouseY - shellRoot.catCenterY
+            var dist = Math.hypot(dx, dy)
+
+            // 1. Alert / Wake-up reaction before sprinting
+            if (shellRoot.behaviorState === "alert") {
+                shellRoot.alertSeconds -= dt
+                shellRoot.vx *= Math.exp(-16.0 * dt)
+                shellRoot.vy *= Math.exp(-16.0 * dt)
+                if (Math.abs(dx) > 6) {
+                    shellRoot.facingLeft = (dx < 0)
+                }
+                if (shellRoot.alertSeconds <= 0) {
+                    shellRoot.behaviorState = "chasing"
+                }
+                return
+            }
+
+            // 2. Idle states (standing -> sitting + occasional grooming -> sleeping)
+            if (shellRoot.behaviorState !== "chasing") {
+                if (dist > shellRoot.wakeDistance) {
+                    var wasResting = (shellRoot.behaviorState === "idle_sit"
+                                      || shellRoot.behaviorState === "idle_groom"
+                                      || shellRoot.behaviorState === "idle_sleep")
+                    shellRoot.idleSeconds = 0.0
+                    shellRoot.groomRemaining = 0.0
+                    if (Math.abs(dx) > 6) {
+                        shellRoot.facingLeft = (dx < 0)
+                    }
+                    if (wasResting) {
+                        shellRoot.behaviorState = "alert"
+                        shellRoot.alertSeconds = 0.14
+                    } else {
+                        shellRoot.behaviorState = "chasing"
+                    }
+                    return
+                }
+
+                // Settle any tiny residual velocity
+                shellRoot.vx = 0
+                shellRoot.vy = 0
+                shellRoot.idleSeconds += dt
+
+                if (shellRoot.behaviorState === "idle_groom") {
+                    shellRoot.groomRemaining -= dt
+                    if (shellRoot.groomRemaining <= 0) {
+                        shellRoot.behaviorState = "idle_sit"
+                        shellRoot.groomCooldown = 4.5 + Math.random() * 3.0
+                    }
+                } else if (shellRoot.idleSeconds >= 12.0) {
+                    shellRoot.behaviorState = "idle_sleep"
+                } else if (shellRoot.idleSeconds >= 2.4) {
+                    shellRoot.behaviorState = "idle_sit"
+                    shellRoot.groomCooldown -= dt
+                    if (shellRoot.groomCooldown <= 0 && shellRoot.idleSeconds < 9.5) {
+                        shellRoot.behaviorState = "idle_groom"
+                        shellRoot.groomRemaining = 1.45
+                    }
+                } else {
+                    shellRoot.behaviorState = "idle_stand"
+                }
+                return
+            }
+
+            // 3. Chasing state: smooth feline acceleration, curved steering, and soft arrival
+            var goalDist = Math.max(0.0, dist - shellRoot.stopDistance)
+
+            var desiredVx = 0.0
+            var desiredVy = 0.0
+            if (dist > 0.5 && goalDist > 1.0) {
+                var targetSpeed = 0.0
+                if (goalDist > 300.0) {
+                    targetSpeed = shellRoot.maxChaseSpeed
+                } else if (goalDist > 42.0) {
+                    targetSpeed = 160.0 + (goalDist - 42.0) * (shellRoot.maxChaseSpeed - 160.0) / 258.0
+                } else {
+                    targetSpeed = Math.max(shellRoot.minChaseSpeed, goalDist * 3.8)
+                }
+                desiredVx = (dx / dist) * targetSpeed
+                desiredVy = (dy / dist) * targetSpeed
+            }
+
+            var currentSpeed = Math.hypot(shellRoot.vx, shellRoot.vy)
+            var desiredSpeed = Math.hypot(desiredVx, desiredVy)
+            var steerRate = (desiredSpeed > currentSpeed) ? 11.5 : 15.5
+            var steerAlpha = Math.min(1.0, steerRate * dt)
+
+            shellRoot.vx += (desiredVx - shellRoot.vx) * steerAlpha
+            shellRoot.vy += (desiredVy - shellRoot.vy) * steerAlpha
+
+            shellRoot.catCenterX += shellRoot.vx * dt
+            shellRoot.catCenterY += shellRoot.vy * dt
+
+            var actualSpeed = Math.hypot(shellRoot.vx, shellRoot.vy)
+
+            // Facing direction with hysteresis + cooldown to prevent vertical-chase flicker
+            if (shellRoot.flipCooldown <= 0) {
+                var wantLeft = shellRoot.facingLeft
+                if (shellRoot.vx < -28.0) wantLeft = true
+                else if (shellRoot.vx > 28.0) wantLeft = false
+                if (wantLeft !== shellRoot.facingLeft) {
+                    shellRoot.facingLeft = wantLeft
+                    shellRoot.flipCooldown = 0.12
+                }
+            }
+
+            // Advance 8-frame walk cycle proportional to ground speed
+            var strideCyclesPerSec = Math.max(1.3, actualSpeed / 125.0)
+            shellRoot.walkPhase = (shellRoot.walkPhase + strideCyclesPerSec * dt) % 1.0
+
+            // Arrive smoothly when settled inside stopDistance
+            if (dist <= shellRoot.stopDistance + 6.0 && actualSpeed < 32.0) {
+                shellRoot.vx = 0
+                shellRoot.vy = 0
+                shellRoot.idleSeconds = 0.0
+                shellRoot.groomCooldown = 3.0 + Math.random() * 2.0
+                shellRoot.behaviorState = "idle_stand"
+            }
+        }
+    }
+
+    // One transparent click-through overlay window per connected monitor
+    Variants {
+        model: Quickshell.screens
+
+        PanelWindow {
+            required property var modelData
+            screen: modelData
+            anchors { top: true; bottom: true; left: true; right: true }
+            color: "transparent"
+
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            exclusionMode: ExclusionMode.Ignore
+            mask: Region {}
+
+            readonly property real screenX: modelData.x !== undefined ? modelData.x : 0
+            readonly property real screenY: modelData.y !== undefined ? modelData.y : 0
+            readonly property real localCatX: shellRoot.catCenterX - screenX - (catSprite.width / 2)
+            readonly property real localCatY: shellRoot.catCenterY - screenY - (catSprite.height * 0.56)
+
+            CatSprite {
+                id: catSprite
+                visible: shellRoot.cursorInitialized
+                    && localCatX + width >= -20
+                    && localCatX <= width + parent.width + 20
+                    && localCatY + height >= -20
+                    && localCatY <= height + parent.height + 20
+                x: localCatX
+                y: localCatY
+                assetsDir: shellRoot.currentSkinDir
+                behaviorState: shellRoot.behaviorState
+                walkPhase: shellRoot.walkPhase
+                facingLeft: shellRoot.facingLeft
+            }
+        }
+    }
+
+    // Background Hyprland cursor & skin IPC daemon
+    Process {
+        id: daemonProcess
+        command: {
+            var daemonPath = Quickshell.env("MC_CAT_DAEMON_PATH")
+                || (Quickshell.env("HOME") + "/projects/minecraft-cat/daemon/cat_daemon.py")
+            var skinArg = Quickshell.env("MC_CAT_INITIAL_SKIN")
+            if (skinArg && skinArg.length > 0) {
+                return ["python3", "-u", daemonPath, "--skin", skinArg]
+            }
+            return ["python3", "-u", daemonPath]
+        }
+        running: true
+
+        stdout: SplitParser {
+            onRead: function(line) {
+                var str = String(line).trim()
+                if (!str || str.charAt(0) !== "{") return
+
+                try {
+                    var msg = JSON.parse(str)
+                    if (msg.type === "init_cursor") {
+                        shellRoot.rawMouseX = msg.x
+                        shellRoot.rawMouseY = msg.y
+                        shellRoot.smoothMouseX = msg.x
+                        shellRoot.smoothMouseY = msg.y
+                        shellRoot.catCenterX = msg.x - 46
+                        shellRoot.catCenterY = msg.y + 8
+                        shellRoot.cursorInitialized = true
+                    } else if (msg.type === "cursor") {
+                        shellRoot.rawMouseX = msg.x
+                        shellRoot.rawMouseY = msg.y
+                        if (!shellRoot.cursorInitialized) {
+                            shellRoot.smoothMouseX = msg.x
+                            shellRoot.smoothMouseY = msg.y
+                            shellRoot.catCenterX = msg.x - 46
+                            shellRoot.catCenterY = msg.y + 8
+                            shellRoot.cursorInitialized = true
+                        }
+                    } else if (msg.type === "skin") {
+                        shellRoot.currentSkinDir = "file://" + msg.dir
+                    }
+                } catch (e) {
+                    console.log("JSON parse error:", e, str)
+                }
+            }
+        }
+    }
+}
