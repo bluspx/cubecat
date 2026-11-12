@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""
+minecraft-cat-ctl - Control the running Minecraft Cat companion (skin selection & status).
+"""
+
+import json
+import os
+import socket
+import sys
+
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RENDERED_SKINS_DIR = os.path.join(PROJECT_ROOT, "assets", "mc_skins", "rendered")
+XDG_RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+IPC_SOCK_PATH = os.path.join(XDG_RUNTIME, "minecraft-cat.sock")
+
+
+def list_skins():
+    if not os.path.isdir(RENDERED_SKINS_DIR):
+        return []
+    return sorted(
+        entry for entry in os.listdir(RENDERED_SKINS_DIR)
+        if os.path.isdir(os.path.join(RENDERED_SKINS_DIR, entry))
+    )
+
+
+def send_cmd(payload):
+    if not os.path.exists(IPC_SOCK_PATH):
+        print(f"Error: Minecraft Cat is not running (socket not found at {IPC_SOCK_PATH})", file=sys.stderr)
+        print("Start it with: ./bin/minecraft-cat", file=sys.stderr)
+        sys.exit(1)
+
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(3.0)
+    s.connect(IPC_SOCK_PATH)
+    s.sendall(json.dumps(payload).encode("utf-8"))
+    raw = s.recv(4096).decode("utf-8")
+    s.close()
+    return json.loads(raw)
+
+
+def print_help():
+    print("""Usage: minecraft-cat-ctl <command> [arguments...]
+
+Commands:
+  skin [name]   List available Minecraft cat skins or switch to <name> (persisted)
+  ping          Check if Minecraft Cat daemon is running
+""")
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1] in ("-h", "--help", "help"):
+        print_help()
+        sys.exit(0)
+
+    cmd = sys.argv[1].lower()
+    if cmd == "skin":
+        available = list_skins()
+        if len(sys.argv) < 3:
+            current = None
+            if os.path.exists(IPC_SOCK_PATH):
+                try:
+                    res = send_cmd({"cmd": "skins"})
+                    current = res.get("current")
+                except Exception:
+                    pass
+            print(f"Available Minecraft cat skins ({len(available)}):")
+            for name in available:
+                marker = " (active)" if name == current else ""
+                print(f"  - {name}{marker}")
+            sys.exit(0)
+
+        target = sys.argv[2].strip().lower()
+        res = send_cmd({"cmd": "skin", "name": target})
+        if res.get("status") == "ok":
+            print(f"Switched cat skin to '{target}'.")
+        else:
+            print(f"Error: {res.get('error')}", file=sys.stderr)
+            sys.exit(1)
+
+    elif cmd == "ping":
+        res = send_cmd({"cmd": "ping"})
+        print(f"Minecraft Cat active: {res}")
+
+    else:
+        print(f"Unknown command: {cmd}", file=sys.stderr)
+        print_help()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
