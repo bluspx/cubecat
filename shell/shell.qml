@@ -34,8 +34,8 @@ ShellRoot {
     property real flipCooldown: 0.0
 
     // Tuning constants for lifelike feline motion
-    readonly property real stopDistance: 44.0
-    readonly property real wakeDistance: 68.0
+    readonly property real stopDistance: 76.0
+    readonly property real wakeDistance: 104.0
     readonly property real maxChaseSpeed: 680.0
     readonly property real minChaseSpeed: 65.0
 
@@ -238,7 +238,7 @@ ShellRoot {
                         shellRoot.rawMouseY = msg.y
                         shellRoot.smoothMouseX = msg.x
                         shellRoot.smoothMouseY = msg.y
-                        shellRoot.catCenterX = msg.x - 46
+                        shellRoot.catCenterX = msg.x - 76
                         shellRoot.catCenterY = msg.y + 8
                         shellRoot.cursorInitialized = true
                     } else if (msg.type === "cursor") {
@@ -247,7 +247,7 @@ ShellRoot {
                         if (!shellRoot.cursorInitialized) {
                             shellRoot.smoothMouseX = msg.x
                             shellRoot.smoothMouseY = msg.y
-                            shellRoot.catCenterX = msg.x - 46
+                            shellRoot.catCenterX = msg.x - 76
                             shellRoot.catCenterY = msg.y + 8
                             shellRoot.cursorInitialized = true
                         }
