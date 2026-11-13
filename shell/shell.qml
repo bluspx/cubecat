@@ -7,7 +7,7 @@ ShellRoot {
     id: shellRoot
 
     // Shared global compositor coordinates across all monitors
-    property string currentSkinDir: "file://" + Quickshell.env("HOME") + "/projects/minecraft-cat/assets/mc_skins/rendered/jellie"
+    property string currentSkinDir: "file://" + Quickshell.shellDir + "/../assets/mc_skins/rendered/jellie"
     property bool cursorInitialized: false
 
     // Raw & smoothed global cursor position
@@ -217,7 +217,7 @@ ShellRoot {
         id: daemonProcess
         command: {
             var daemonPath = Quickshell.env("MC_CAT_DAEMON_PATH")
-                || (Quickshell.env("HOME") + "/projects/minecraft-cat/daemon/cat_daemon.py")
+                || (Quickshell.shellDir + "/../daemon/cat_daemon.py")
             var skinArg = Quickshell.env("MC_CAT_INITIAL_SKIN")
             if (skinArg && skinArg.length > 0) {
                 return ["python3", "-u", daemonPath, "--skin", skinArg]
