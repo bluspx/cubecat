@@ -180,6 +180,7 @@ ShellRoot {
         model: Quickshell.screens
 
         PanelWindow {
+            id: overlayWindow
             required property var modelData
             screen: modelData
             anchors { top: true; bottom: true; left: true; right: true }
@@ -199,9 +200,9 @@ ShellRoot {
                 id: catSprite
                 visible: shellRoot.cursorInitialized
                     && localCatX + width >= -20
-                    && localCatX <= width + parent.width + 20
+                    && localCatX <= overlayWindow.width + 20
                     && localCatY + height >= -20
-                    && localCatY <= height + parent.height + 20
+                    && localCatY <= overlayWindow.height + 20
                 x: localCatX
                 y: localCatY
                 assetsDir: shellRoot.currentSkinDir

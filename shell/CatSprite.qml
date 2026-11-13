@@ -22,7 +22,7 @@ Item {
     // Standing tail swish (4-phase)
     Timer {
         interval: 340
-        running: root.behaviorState === "idle_stand"
+        running: root.visible && root.behaviorState === "idle_stand"
         repeat: true
         onTriggered: root.idleFrame = (root.idleFrame + 1) % 4
     }
@@ -30,7 +30,7 @@ Item {
     // Sitting tail swish (4-phase)
     Timer {
         interval: 380
-        running: root.behaviorState === "idle_sit"
+        running: root.visible && root.behaviorState === "idle_sit"
         repeat: true
         onTriggered: root.sitFrame = (root.sitFrame + 1) % 4
     }
@@ -38,7 +38,7 @@ Item {
     // Sitting grooming paw-wash animation
     Timer {
         interval: 260
-        running: root.behaviorState === "idle_groom"
+        running: root.visible && root.behaviorState === "idle_groom"
         repeat: true
         onTriggered: root.groomFrame = (root.groomFrame + 1) % 2
     }
@@ -46,7 +46,7 @@ Item {
     // Sleeping slow breathing & tail curl
     Timer {
         interval: 950
-        running: root.behaviorState === "idle_sleep"
+        running: root.visible && root.behaviorState === "idle_sleep"
         repeat: true
         onTriggered: root.sleepFrame = (root.sleepFrame + 1) % 2
     }
@@ -55,8 +55,14 @@ Item {
     Timer {
         id: blinkTimer
         interval: 3600
-        running: (root.behaviorState === "idle_stand" || root.behaviorState === "idle_sit")
+        running: root.visible && (root.behaviorState === "idle_stand" || root.behaviorState === "idle_sit")
         repeat: true
+        onRunningChanged: {
+            if (!running) {
+                root.isBlinking = false
+                blinkResetTimer.stop()
+            }
+        }
         onTriggered: {
             root.isBlinking = true
             blinkResetTimer.restart()
@@ -148,8 +154,11 @@ Item {
         opacity: 0
 
         SequentialAnimation {
-            running: root.behaviorState === "idle_sleep"
+            running: root.visible && root.behaviorState === "idle_sleep"
             loops: Animation.Infinite
+            onRunningChanged: {
+                if (!running) sleepZzz.opacity = 0
+            }
             ParallelAnimation {
                 NumberAnimation { target: sleepZzz; property: "y"; from: 42; to: 22; duration: 1500; easing.type: Easing.OutQuad }
                 SequentialAnimation {
