@@ -53,12 +53,14 @@ Item {
 
     // Natural blink timer when standing or sitting
     Timer {
-        interval: 3200 + Math.random() * 2400
+        id: blinkTimer
+        interval: 3600
         running: (root.behaviorState === "idle_stand" || root.behaviorState === "idle_sit")
         repeat: true
         onTriggered: {
             root.isBlinking = true
             blinkResetTimer.restart()
+            blinkTimer.interval = 3200 + Math.random() * 2400
         }
     }
 
@@ -111,7 +113,9 @@ Item {
     // Crisp pixel-art cat sprite with speed-synced gait bounce
     Item {
         id: spriteContainer
-        anchors.fill: parent
+        width: root.width
+        height: root.height
+        x: 0
         y: root.behaviorState === "chasing" ? Math.round(-Math.abs(Math.sin(root.walkPhase * Math.PI * 2.0)) * 2.0) : 0
 
         transform: Scale {
