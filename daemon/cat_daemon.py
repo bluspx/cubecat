@@ -25,7 +25,8 @@ CONFIG_DIR = os.path.join(XDG_CONFIG, "minecraft-cat")
 CONFIG_PATH = os.path.join(CONFIG_DIR, "config.json")
 IPC_SOCK_PATH = os.path.join(XDG_RUNTIME, "minecraft-cat.sock")
 
-running = True
+stop_event = threading.Event()
+_emit_lock = threading.Lock()
 current_skin = DEFAULT_SKIN
 
 
@@ -36,8 +37,13 @@ def log(msg):
 
 def emit(payload):
     """Emit newline-delimited JSON event to stdout for Quickshell SplitParser."""
-    sys.stdout.write(json.dumps(payload) + "\n")
-    sys.stdout.flush()
+    line = json.dumps(payload) + "\n"
+    with _emit_lock:
+        try:
+            sys.stdout.write(line)
+            sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            stop_event.set()
 
 
 def find_hypr_socket():
@@ -126,7 +132,7 @@ def cursor_tracking_thread():
     last_x, last_y = None, None
     last_move_time = time.monotonic()
 
-    while running:
+    while not stop_event.is_set():
         tick_start = time.monotonic()
         pos = query_hypr_cursor()
         if pos is not None:
@@ -138,7 +144,8 @@ def cursor_tracking_thread():
 
         target_interval = active_interval if (tick_start - last_move_time) < 0.25 else idle_interval
         elapsed = time.monotonic() - tick_start
-        time.sleep(max(0.001, target_interval - elapsed))
+        wait_time = max(0.001, target_interval - elapsed)
+        stop_event.wait(wait_time)
 
 
 def handle_ipc_client(conn):
@@ -197,14 +204,14 @@ def ipc_server_thread():
         server.settimeout(0.5)
         log(f"IPC server listening on {IPC_SOCK_PATH}")
 
-        while running:
+        while not stop_event.is_set():
             try:
                 conn, _ = server.accept()
                 threading.Thread(target=handle_ipc_client, args=(conn,), daemon=True).start()
             except socket.timeout:
                 continue
             except Exception as exc:
-                if running:
+                if not stop_event.is_set():
                     log(f"IPC accept error: {exc}")
                 break
 
@@ -212,9 +219,7 @@ def ipc_server_thread():
 
 
 def shutdown_handler(_sig, _frame):
-    global running
-    running = False
-    sys.exit(0)
+    stop_event.set()
 
 
 def main():
@@ -245,8 +250,13 @@ def main():
     cursor_thread.start()
     ipc_thread.start()
 
-    while running:
-        time.sleep(0.5)
+    try:
+        while not stop_event.wait(0.5):
+            pass
+    finally:
+        stop_event.set()
+        ipc_thread.join(timeout=1.0)
+        cleanup_ipc_socket()
 
 
 if __name__ == "__main__":
