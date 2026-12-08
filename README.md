@@ -18,6 +18,12 @@ A smooth, `oneko`-inspired desktop cat companion for **Hyprland / Wayland** buil
 - **Manual Skin Selection (Never Auto-Changes)**:
   - Defaults to `jellie` and remembers your chosen skin in `~/.config/minecraft-cat/config.json`.
 
+## Requirements
+
+- **Hyprland** (Wayland compositor)
+- **Quickshell** (`quickshell`)
+- **Python 3** (standard library only for runtime; **Pillow** is only required if re-rendering sprites via `tools/render_all_skins.py`)
+
 ## Usage
 
 ### Launch

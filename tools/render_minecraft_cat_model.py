@@ -74,14 +74,15 @@ def render_mc_cat_frame(
             tinted_col = Image.composite(red_fill, Image.new("RGBA", col_img.size, (0, 0, 0, 0)), alpha_mask)
             tex = Image.alpha_composite(tex, tinted_col)
 
+    tex_px = tex.load()
 
     # Closed eyes for blink, sleep, and grooming
     eyes_closed = state in ("blink", "sit_blink", "sleep_0", "sleep_1", "sit_groom_1")
     if eyes_closed:
-        fur_col = tex.getpixel((7, 5))
+        fur_col = tex_px[7, 5]
         for ey in (6, 7):
             for ex in (5, 6, 8, 9):
-                tex.putpixel((ex, ey), fur_col)
+                tex_px[ex, ey] = fur_col
 
     img_w, img_h = 180, 160
     color_buf = [[(0, 0, 0, 0)] * img_w for _ in range(img_h)]
@@ -112,7 +113,7 @@ def render_mc_cat_frame(
                 for iz in range(sz):
                     tx_u = (u + sz + ix) % tex_w
                     tx_v = (v + iz) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox + ix + 0.5, oy + sy, oz + iz + 0.5])
                         shade = 1.15
@@ -125,7 +126,7 @@ def render_mc_cat_frame(
                 for iy in range(sy):
                     tx_u = (u + sz + ix) % tex_w
                     tx_v = (v + sz + (sy - 1 - iy)) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox + ix + 0.5, oy + iy + 0.5, oz])
                         shade = 1.00
@@ -138,7 +139,7 @@ def render_mc_cat_frame(
                 for iy in range(sy):
                     tx_u = (u + iz) % tex_w
                     tx_v = (v + sz + (sy - 1 - iy)) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox, oy + iy + 0.5, oz + iz + 0.5])
                         shade = 0.82
@@ -151,7 +152,7 @@ def render_mc_cat_frame(
                 for iy in range(sy):
                     tx_u = (u + sz + sx + (sz - 1 - iz)) % tex_w
                     tx_v = (v + sz + (sy - 1 - iy)) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox + sx, oy + iy + 0.5, oz + iz + 0.5])
                         shade = 0.88
@@ -164,7 +165,7 @@ def render_mc_cat_frame(
                 for iz in range(sz):
                     tx_u = (u + sz + sx + ix) % tex_w
                     tx_v = (v + iz) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox + ix + 0.5, oy, oz + iz + 0.5])
                         shade = 0.70
@@ -177,7 +178,7 @@ def render_mc_cat_frame(
                 for iy in range(sy):
                     tx_u = (u + sz + sx + sz + (sx - 1 - ix)) % tex_w
                     tx_v = (v + sz + (sy - 1 - iy)) % tex_h
-                    col = tex.getpixel((tx_u, tx_v))
+                    col = tex_px[tx_u, tx_v]
                     if col[3] > 0:
                         p = apply_xform([ox + ix + 0.5, oy + iy + 0.5, oz + sz])
                         shade = 0.75
@@ -377,22 +378,24 @@ def render_mc_cat_frame(
                         color_buf[py][px] = col
 
     out_img = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
+    out_px = out_img.load()
     for y in range(img_h):
         row = color_buf[y]
         for x in range(img_w):
             c = row[x]
             if c[3] > 0:
-                out_img.putpixel((x, y), c)
+                out_px[x, y] = c
 
     # Optional 1px pixel art outline
     if add_outline:
         outlined = Image.new("RGBA", (img_w, img_h), (0, 0, 0, 0))
+        outlined_px = outlined.load()
         border_col = (24, 26, 36, 230)
         for y in range(img_h):
             row = color_buf[y]
             for x in range(img_w):
                 if row[x][3] > 0:
-                    outlined.putpixel((x, y), row[x])
+                    outlined_px[x, y] = row[x]
                 else:
                     has_solid_neighbor = False
                     for ny in (y - 1, y, y + 1):
@@ -405,7 +408,7 @@ def render_mc_cat_frame(
                         if has_solid_neighbor:
                             break
                     if has_solid_neighbor:
-                        outlined.putpixel((x, y), border_col)
+                        outlined_px[x, y] = border_col
         out_img = outlined
 
     # Fixed-anchor crop centered on world origin so feet never jump across frames

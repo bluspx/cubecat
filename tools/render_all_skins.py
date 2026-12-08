@@ -5,6 +5,7 @@ jellie, british_shorthair, black, all_black, calico, persian, ragdoll, red, siam
 """
 
 import os
+import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -51,8 +52,7 @@ def render_all():
             for f in FRAMES:
                 src = os.path.join(out_skin_dir, f"mc_{f}@3x.png")
                 dst = os.path.join(MC_CAT_DIR, f"mc_{f}@3x.png")
-                with open(src, "rb") as rf, open(dst, "wb") as wf:
-                    wf.write(rf.read())
+                shutil.copy2(src, dst)
             print("✓ Updated mc_cat default to Jellie (3D isometric)")
 
 if __name__ == "__main__":
