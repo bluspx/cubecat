@@ -20,22 +20,31 @@ def list_skins():
     return sorted(
         entry for entry in os.listdir(RENDERED_SKINS_DIR)
         if os.path.isdir(os.path.join(RENDERED_SKINS_DIR, entry))
+        and os.path.exists(os.path.join(RENDERED_SKINS_DIR, entry, "mc_idle_0@3x.png"))
     )
 
 
-def send_cmd(payload):
+def send_cmd(payload, exit_on_error=True):
     if not os.path.exists(IPC_SOCK_PATH):
+        if not exit_on_error:
+            return None
         print(f"Error: Minecraft Cat is not running (socket not found at {IPC_SOCK_PATH})", file=sys.stderr)
         print("Start it with: ./bin/minecraft-cat", file=sys.stderr)
         sys.exit(1)
 
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.settimeout(3.0)
-    s.connect(IPC_SOCK_PATH)
-    s.sendall(json.dumps(payload).encode("utf-8"))
-    raw = s.recv(4096).decode("utf-8")
-    s.close()
-    return json.loads(raw)
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3.0)
+            s.connect(IPC_SOCK_PATH)
+            s.sendall(json.dumps(payload).encode("utf-8"))
+            raw = s.recv(4096).decode("utf-8")
+        return json.loads(raw)
+    except (ConnectionRefusedError, FileNotFoundError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        if not exit_on_error:
+            return None
+        print(f"Error: Unable to communicate with Minecraft Cat at {IPC_SOCK_PATH} ({exc})", file=sys.stderr)
+        print("Ensure it is running with: ./bin/minecraft-cat", file=sys.stderr)
+        sys.exit(1)
 
 
 def print_help():
@@ -56,13 +65,8 @@ def main():
     if cmd == "skin":
         available = list_skins()
         if len(sys.argv) < 3:
-            current = None
-            if os.path.exists(IPC_SOCK_PATH):
-                try:
-                    res = send_cmd({"cmd": "skins"})
-                    current = res.get("current")
-                except Exception:
-                    pass
+            res = send_cmd({"cmd": "skins"}, exit_on_error=False)
+            current = res.get("current") if res else None
             print(f"Available Minecraft cat skins ({len(available)}):")
             for name in available:
                 marker = " (active)" if name == current else ""

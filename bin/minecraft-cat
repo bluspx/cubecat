@@ -7,13 +7,49 @@ ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 SHELL_QML="$ROOT_DIR/shell/shell.qml"
 DAEMON_PY="$ROOT_DIR/daemon/cat_daemon.py"
 
+usage() {
+    cat <<'EOF'
+Usage: minecraft-cat [--skin <name>] [quickshell options...]
+
+Options:
+  --skin <name>   Start with a specific Minecraft cat skin
+  -h, --help      Show this help message
+EOF
+}
+
+if ! command -v quickshell >/dev/null 2>&1; then
+    echo "Error: 'quickshell' is required but was not found in PATH." >&2
+    exit 1
+fi
+
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "Error: 'python3' is required but was not found in PATH." >&2
+    exit 1
+fi
+
 SKIN=""
 EXTRA_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        -h|--help)
+            usage
+            exit 0
+            ;;
         --skin)
-            SKIN="${2:-}"
+            if [[ $# -lt 2 || -z "${2:-}" ]]; then
+                echo "Error: --skin requires a skin name." >&2
+                exit 1
+            fi
+            SKIN="$2"
             shift 2
+            ;;
+        --skin=*)
+            SKIN="${1#--skin=}"
+            if [[ -z "$SKIN" ]]; then
+                echo "Error: --skin requires a skin name." >&2
+                exit 1
+            fi
+            shift
             ;;
         *)
             EXTRA_ARGS+=("$1")
