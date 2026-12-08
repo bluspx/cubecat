@@ -121,15 +121,24 @@ def query_hypr_cursor():
 
 
 def cursor_tracking_thread():
+    active_interval = 0.008  # ~125Hz while cursor is active
+    idle_interval = 0.025    # ~40Hz when cursor is stationary to save Hyprland IPC wakeups
     last_x, last_y = None, None
+    last_move_time = time.monotonic()
+
     while running:
+        tick_start = time.monotonic()
         pos = query_hypr_cursor()
         if pos is not None:
             x, y = pos
             if x != last_x or y != last_y:
                 last_x, last_y = x, y
+                last_move_time = tick_start
                 emit({"type": "cursor", "x": x, "y": y})
-        time.sleep(0.008)
+
+        target_interval = active_interval if (tick_start - last_move_time) < 0.25 else idle_interval
+        elapsed = time.monotonic() - tick_start
+        time.sleep(max(0.001, target_interval - elapsed))
 
 
 def handle_ipc_client(conn):

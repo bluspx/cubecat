@@ -38,9 +38,57 @@ ShellRoot {
     readonly property real wakeDistance: 104.0
     readonly property real maxChaseSpeed: 680.0
     readonly property real minChaseSpeed: 65.0
+    readonly property bool isIdleState: behaviorState !== "chasing" && behaviorState !== "alert"
+
+    function wakeCat(dx) {
+        var wasResting = (behaviorState === "idle_sit"
+                          || behaviorState === "idle_groom"
+                          || behaviorState === "idle_sleep")
+        idleSeconds = 0.0
+        groomRemaining = 0.0
+        if (Math.abs(dx) > 6) {
+            facingLeft = (dx < 0)
+        }
+        if (wasResting) {
+            behaviorState = "alert"
+            alertSeconds = 0.14
+        } else {
+            behaviorState = "chasing"
+        }
+    }
+
+    function advanceIdleState(dt) {
+        idleSeconds += dt
+        if (behaviorState === "idle_groom") {
+            groomRemaining -= dt
+            if (groomRemaining <= 0) {
+                behaviorState = "idle_sit"
+                groomCooldown = 4.5 + Math.random() * 3.0
+            }
+        } else if (idleSeconds >= 12.0) {
+            behaviorState = "idle_sleep"
+        } else if (idleSeconds >= 2.4) {
+            behaviorState = "idle_sit"
+            groomCooldown -= dt
+            if (groomCooldown <= 0 && idleSeconds < 9.5) {
+                behaviorState = "idle_groom"
+                groomRemaining = 1.45
+            }
+        } else {
+            behaviorState = "idle_stand"
+        }
+    }
+
+    // Lightweight 10Hz state timer while resting (saves full-refresh FrameAnimation work)
+    Timer {
+        interval: 100
+        repeat: true
+        running: shellRoot.cursorInitialized && shellRoot.isIdleState
+        onTriggered: shellRoot.advanceIdleState(0.1)
+    }
 
     FrameAnimation {
-        running: shellRoot.cursorInitialized
+        running: shellRoot.cursorInitialized && !shellRoot.isIdleState
         onTriggered: {
             var dt = Math.min(frameTime, 0.05)
             if (dt <= 0) return
@@ -72,53 +120,7 @@ ShellRoot {
                 return
             }
 
-            // 2. Idle states (standing -> sitting + occasional grooming -> sleeping)
-            if (shellRoot.behaviorState !== "chasing") {
-                if (dist > shellRoot.wakeDistance) {
-                    var wasResting = (shellRoot.behaviorState === "idle_sit"
-                                      || shellRoot.behaviorState === "idle_groom"
-                                      || shellRoot.behaviorState === "idle_sleep")
-                    shellRoot.idleSeconds = 0.0
-                    shellRoot.groomRemaining = 0.0
-                    if (Math.abs(dx) > 6) {
-                        shellRoot.facingLeft = (dx < 0)
-                    }
-                    if (wasResting) {
-                        shellRoot.behaviorState = "alert"
-                        shellRoot.alertSeconds = 0.14
-                    } else {
-                        shellRoot.behaviorState = "chasing"
-                    }
-                    return
-                }
-
-                // Settle any tiny residual velocity
-                shellRoot.vx = 0
-                shellRoot.vy = 0
-                shellRoot.idleSeconds += dt
-
-                if (shellRoot.behaviorState === "idle_groom") {
-                    shellRoot.groomRemaining -= dt
-                    if (shellRoot.groomRemaining <= 0) {
-                        shellRoot.behaviorState = "idle_sit"
-                        shellRoot.groomCooldown = 4.5 + Math.random() * 3.0
-                    }
-                } else if (shellRoot.idleSeconds >= 12.0) {
-                    shellRoot.behaviorState = "idle_sleep"
-                } else if (shellRoot.idleSeconds >= 2.4) {
-                    shellRoot.behaviorState = "idle_sit"
-                    shellRoot.groomCooldown -= dt
-                    if (shellRoot.groomCooldown <= 0 && shellRoot.idleSeconds < 9.5) {
-                        shellRoot.behaviorState = "idle_groom"
-                        shellRoot.groomRemaining = 1.45
-                    }
-                } else {
-                    shellRoot.behaviorState = "idle_stand"
-                }
-                return
-            }
-
-            // 3. Chasing state: smooth feline acceleration, curved steering, and soft arrival
+            // 2. Chasing state: smooth feline acceleration, curved steering, and soft arrival
             var goalDist = Math.max(0.0, dist - shellRoot.stopDistance)
 
             var desiredVx = 0.0
@@ -168,6 +170,8 @@ ShellRoot {
             if (dist <= shellRoot.stopDistance + 6.0 && actualSpeed < 32.0) {
                 shellRoot.vx = 0
                 shellRoot.vy = 0
+                shellRoot.smoothMouseX = shellRoot.rawMouseX
+                shellRoot.smoothMouseY = shellRoot.rawMouseY
                 shellRoot.idleSeconds = 0.0
                 shellRoot.groomCooldown = 3.0 + Math.random() * 2.0
                 shellRoot.behaviorState = "idle_stand"
@@ -251,6 +255,15 @@ ShellRoot {
                             shellRoot.catCenterX = msg.x - 76
                             shellRoot.catCenterY = msg.y + 8
                             shellRoot.cursorInitialized = true
+                        } else if (shellRoot.isIdleState) {
+                            var dx = msg.x - shellRoot.catCenterX
+                            var dy = msg.y - shellRoot.catCenterY
+                            if (Math.hypot(dx, dy) > shellRoot.wakeDistance) {
+                                shellRoot.wakeCat(dx)
+                            } else {
+                                shellRoot.smoothMouseX = msg.x
+                                shellRoot.smoothMouseY = msg.y
+                            }
                         }
                     } else if (msg.type === "skin") {
                         shellRoot.currentSkinDir = "file://" + msg.dir
