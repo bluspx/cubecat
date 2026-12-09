@@ -9,31 +9,27 @@ DAEMON_PY="$ROOT_DIR/daemon/cat_daemon.py"
 
 usage() {
     cat <<'EOF'
-Usage: minecraft-cat [--skin <name>] [quickshell options...]
+Usage: minecraft-cat [--skin <name>] [--native] [backend options...]
 
 Options:
   --skin <name>   Start with a specific Minecraft cat skin
+  --native        Use the cross-platform Qt6 binary (default outside Hyprland)
   -h, --help      Show this help message
 EOF
 }
 
-if ! command -v quickshell >/dev/null 2>&1; then
-    echo "Error: 'quickshell' is required but was not found in PATH." >&2
-    exit 1
-fi
-
-if ! command -v python3 >/dev/null 2>&1; then
-    echo "Error: 'python3' is required but was not found in PATH." >&2
-    exit 1
-fi
-
 SKIN=""
+FORCE_NATIVE=0
 EXTRA_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)
             usage
             exit 0
+            ;;
+        --native)
+            FORCE_NATIVE=1
+            shift
             ;;
         --skin)
             if [[ $# -lt 2 || -z "${2:-}" ]]; then
@@ -58,9 +54,29 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-export MC_CAT_DAEMON_PATH="$DAEMON_PY"
-if [[ -n "$SKIN" ]]; then
-    export MC_CAT_INITIAL_SKIN="$SKIN"
+# Use Quickshell LayerShell on Hyprland if available (unless --native is passed)
+if [[ "$FORCE_NATIVE" -eq 0 && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v quickshell >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    export MC_CAT_DAEMON_PATH="$DAEMON_PY"
+    if [[ -n "$SKIN" ]]; then
+        export MC_CAT_INITIAL_SKIN="$SKIN"
+    fi
+    exec quickshell -p "$SHELL_QML" "${EXTRA_ARGS[@]}"
 fi
 
-exec quickshell -p "$SHELL_QML" "${EXTRA_ARGS[@]}"
+NATIVE_BIN=""
+if [[ -x "$ROOT_DIR/build/cubecat" ]]; then
+    NATIVE_BIN="$ROOT_DIR/build/cubecat"
+elif command -v cubecat >/dev/null 2>&1; then
+    NATIVE_BIN="$(command -v cubecat)"
+fi
+
+if [[ -z "$NATIVE_BIN" ]]; then
+    echo "Error: Cross-platform 'cubecat' binary is not built yet." >&2
+    echo "Build it with: cmake -S \"$ROOT_DIR\" -B \"$ROOT_DIR/build\" -DCMAKE_BUILD_TYPE=Release && cmake --build \"$ROOT_DIR/build\" -j" >&2
+    exit 1
+fi
+
+if [[ -n "$SKIN" ]]; then
+    EXTRA_ARGS=("--skin" "$SKIN" "${EXTRA_ARGS[@]}")
+fi
+exec "$NATIVE_BIN" "${EXTRA_ARGS[@]}"

@@ -1,0 +1,129 @@
+name: Cross-Platform Build & Test
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  linux-distros:
+    name: Linux (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 24.04
+            image: ubuntu:24.04
+            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake g++ qt6-base-dev python3 bash
+          - name: Debian Bookworm
+            image: debian:bookworm-slim
+            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake g++ qt6-base-dev python3 bash
+          - name: Fedora
+            image: fedora:latest
+            install: dnf install -y -q cmake gcc-c++ qt6-qtbase-devel python3 bash
+          - name: Arch Linux
+            image: archlinux:latest
+            install: pacman -Sy --noconfirm -q cmake gcc make qt6-base python bash
+          - name: Alpine
+            image: alpine:latest
+            install: apk add --no-cache -q cmake g++ make qt6-qtbase-dev python3 bash
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: ${{ matrix.install }}
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+
+      - name: Run self-test & script checks
+        run: |
+          QT_QPA_PLATFORM=offscreen ./build/cubecat --self-test
+          bash -n bin/minecraft-cat
+          PYTHONPYCACHEPREFIX=/tmp/pycache python3 -m py_compile daemon/cat_daemon.py bin/minecraft-cat-ctl tools/render_all_skins.py tools/render_minecraft_cat_model.py
+
+      - name: Package Linux binary
+        if: matrix.name == 'Ubuntu 24.04'
+        run: |
+          mkdir -p dist/cubecat-linux-x64
+          cp build/cubecat dist/cubecat-linux-x64/
+
+      - name: Upload Linux artifact
+        if: matrix.name == 'Ubuntu 24.04'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cubecat-linux-x64
+          path: dist/cubecat-linux-x64
+
+  windows:
+    name: Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release
+
+      - name: Run self-test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: .\build\Release\cubecat.exe --self-test
+
+      - name: Package portable Windows bundle
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\cubecat-windows-x64 | Out-Null
+          Copy-Item build\Release\cubecat.exe dist\cubecat-windows-x64\
+          windeployqt --no-translations --no-opengl-sw dist\cubecat-windows-x64\cubecat.exe
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cubecat-windows-x64
+          path: dist/cubecat-windows-x64
+
+  macos:
+    name: macOS (Universal/arm64)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.*'
+
+      - name: Configure and build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(sysctl -n hw.ncpu)"
+
+      - name: Run self-test
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ./build/cubecat.app/Contents/MacOS/cubecat --self-test
+
+      - name: Package macOS app bundle
+        run: |
+          mkdir -p dist
+          cp -R build/cubecat.app dist/cubecat.app
+          macdeployqt dist/cubecat.app -dmg
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cubecat-macos
+          path: dist/cubecat.dmg

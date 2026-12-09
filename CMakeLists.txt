@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.16)
+project(cubecat VERSION 1.0.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+
+find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
+
+set(CUBECAT_SOURCES
+    src/CatEngine.cpp
+    src/CatEngine.h
+    src/CatOverlayWindow.cpp
+    src/CatOverlayWindow.h
+    src/CursorTracker.cpp
+    src/CursorTracker.h
+    src/main.cpp
+    src/resources.qrc
+)
+
+if(WIN32)
+    add_executable(cubecat WIN32 ${CUBECAT_SOURCES})
+elseif(APPLE)
+    add_executable(cubecat MACOSX_BUNDLE ${CUBECAT_SOURCES})
+    set_target_properties(cubecat PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME "CubeCat"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "dev.bluspx.cubecat"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+    )
+else()
+    add_executable(cubecat ${CUBECAT_SOURCES})
+endif()
+
+target_link_libraries(cubecat PRIVATE
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Network
+)
+
+include(GNUInstallDirs)
+install(TARGETS cubecat
+    BUNDLE DESTINATION .
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)

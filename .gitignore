@@ -1,6 +1,8 @@
 __pycache__/
 *.py[cod]
 *$py.class
+build/
+dist/
 .DS_Store
 *.swp
 *.swo
