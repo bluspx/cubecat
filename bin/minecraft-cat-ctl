@@ -11,7 +11,11 @@ import sys
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RENDERED_SKINS_DIR = os.path.join(PROJECT_ROOT, "assets", "mc_skins", "rendered")
 XDG_RUNTIME = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+XDG_CONFIG = os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config"))
+XDG_DATA = os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share"))
+CONFIG_PATH = os.path.join(XDG_CONFIG, "minecraft-cat", "config.json")
 IPC_SOCK_PATH = os.path.join(XDG_RUNTIME, "minecraft-cat.sock")
+GNOME_EXT_DIR = os.path.join(XDG_DATA, "gnome-shell", "extensions", "cubecat@bluspx.dev")
 
 
 def list_skins():
@@ -22,6 +26,28 @@ def list_skins():
         if os.path.isdir(os.path.join(RENDERED_SKINS_DIR, entry))
         and os.path.exists(os.path.join(RENDERED_SKINS_DIR, entry, "mc_idle_0@3x.png"))
     )
+
+
+def read_saved_skin():
+    try:
+        if os.path.exists(CONFIG_PATH):
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                skin = str(json.load(f).get("skin", "")).strip().lower()
+                if skin:
+                    return skin
+    except Exception:
+        pass
+    return None
+
+
+def write_saved_skin(skin_name):
+    os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+    with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        json.dump({"skin": skin_name}, f, indent=2)
+
+
+def gnome_extension_installed():
+    return os.path.isdir(GNOME_EXT_DIR) and "GNOME" in os.environ.get("XDG_CURRENT_DESKTOP", "")
 
 
 def send_cmd(payload, exit_on_error=True):
@@ -66,7 +92,7 @@ def main():
         available = list_skins()
         if len(sys.argv) < 3:
             res = send_cmd({"cmd": "skins"}, exit_on_error=False)
-            current = res.get("current") if res else None
+            current = res.get("current") if res else read_saved_skin()
             print(f"Available Minecraft cat skins ({len(available)}):")
             for name in available:
                 marker = " (active)" if name == current else ""
@@ -74,6 +100,15 @@ def main():
             sys.exit(0)
 
         target = sys.argv[2].strip().lower()
+        if target not in available:
+            print(f"Error: Unknown skin '{target}'. Available: {', '.join(available)}", file=sys.stderr)
+            sys.exit(1)
+
+        if not os.path.exists(IPC_SOCK_PATH) and gnome_extension_installed():
+            write_saved_skin(target)
+            print(f"Updated GNOME CubeCat skin to '{target}'.")
+            sys.exit(0)
+
         res = send_cmd({"cmd": "skin", "name": target})
         if res.get("status") == "ok":
             print(f"Switched cat skin to '{target}'.")

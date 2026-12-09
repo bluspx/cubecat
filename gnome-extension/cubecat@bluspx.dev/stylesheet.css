@@ -1,0 +1,12 @@
+.cubecat-shadow {
+    background-color: rgba(0, 0, 0, 0.28);
+    border-radius: 4px;
+    height: 8px;
+}
+
+.cubecat-sleep-z {
+    color: #E5E9F0;
+    font-family: monospace;
+    font-size: 12px;
+    font-weight: bold;
+}

@@ -1,31 +1,87 @@
 #!/usr/bin/env bash
-# Launcher for Minecraft Cat desktop cursor companion (Hyprland / Quickshell)
+# Unified launcher for CubeCat (Hyprland/Quickshell, KDE/X11/Qt6, and GNOME Wayland)
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
 SHELL_QML="$ROOT_DIR/shell/shell.qml"
 DAEMON_PY="$ROOT_DIR/daemon/cat_daemon.py"
+GNOME_EXT_UUID="cubecat@bluspx.dev"
+GNOME_EXT_SRC="$ROOT_DIR/gnome-extension/$GNOME_EXT_UUID"
+GNOME_EXT_DST="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/$GNOME_EXT_UUID"
+CONFIG_PATH="${XDG_CONFIG_HOME:-$HOME/.config}/minecraft-cat/config.json"
 
 usage() {
     cat <<'EOF'
-Usage: minecraft-cat [--skin <name>] [--native] [backend options...]
+Usage: minecraft-cat [--skin <name>] [--native] [--install-gnome] [--uninstall-gnome] [backend options...]
 
 Options:
-  --skin <name>   Start with a specific Minecraft cat skin
-  --native        Use the cross-platform Qt6 binary (default outside Hyprland)
-  -h, --help      Show this help message
+  --skin <name>      Start with a specific Minecraft cat skin
+  --native           Force the cross-platform Qt6 binary
+  --install-gnome    Install & enable the GNOME Shell extension (for pure GNOME Wayland)
+  --uninstall-gnome  Disable & remove the GNOME Shell extension
+  -h, --help         Show this help message
 EOF
+}
+
+save_skin_config() {
+    local skin="$1"
+    mkdir -p "$(dirname "$CONFIG_PATH")"
+    if command -v python3 >/dev/null 2>&1; then
+        python3 - "$CONFIG_PATH" "$skin" <<'PY'
+import json, sys
+path, skin = sys.argv[1], sys.argv[2].strip().lower()
+with open(path, "w", encoding="utf-8") as f:
+    json.dump({"skin": skin}, f, indent=2)
+PY
+    else
+        printf '{\n  "skin": "%s"\n}\n' "$skin" > "$CONFIG_PATH"
+    fi
+}
+
+install_gnome_ext() {
+    mkdir -p "$(dirname "$GNOME_EXT_DST")"
+    rm -rf "$GNOME_EXT_DST"
+    mkdir -p "$GNOME_EXT_DST"
+    cp "$GNOME_EXT_SRC/metadata.json" "$GNOME_EXT_SRC/extension.js" "$GNOME_EXT_SRC/stylesheet.css" "$GNOME_EXT_DST/"
+    ln -sfn "$ROOT_DIR/assets" "$GNOME_EXT_DST/assets"
+    echo "Installed GNOME Shell extension to $GNOME_EXT_DST"
+    if command -v gnome-extensions >/dev/null 2>&1; then
+        if gnome-extensions enable "$GNOME_EXT_UUID" 2>/dev/null; then
+            echo "Enabled $GNOME_EXT_UUID."
+        else
+            echo "Note: Log out and back in once so GNOME Shell discovers $GNOME_EXT_UUID, then run: gnome-extensions enable $GNOME_EXT_UUID"
+        fi
+    else
+        echo "Note: 'gnome-extensions' CLI not found; enable '$GNOME_EXT_UUID' in GNOME Extensions app after re-login."
+    fi
+}
+
+uninstall_gnome_ext() {
+    if command -v gnome-extensions >/dev/null 2>&1; then
+        gnome-extensions disable "$GNOME_EXT_UUID" >/dev/null 2>&1 || true
+    fi
+    rm -rf "$GNOME_EXT_DST"
+    echo "Removed GNOME Shell extension $GNOME_EXT_UUID."
 }
 
 SKIN=""
 FORCE_NATIVE=0
+ACTION="run"
 EXTRA_ARGS=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help)
             usage
             exit 0
+            ;;
+        --install-gnome)
+            ACTION="install-gnome"
+            shift
+            ;;
+        --uninstall-gnome)
+            ACTION="uninstall-gnome"
+            shift
             ;;
         --native)
             FORCE_NATIVE=1
@@ -54,7 +110,17 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Use Quickshell LayerShell on Hyprland if available (unless --native is passed)
+if [[ "$ACTION" == "install-gnome" ]]; then
+    install_gnome_ext
+    exit 0
+fi
+
+if [[ "$ACTION" == "uninstall-gnome" ]]; then
+    uninstall_gnome_ext
+    exit 0
+fi
+
+# 1. Hyprland + Quickshell (unless --native is requested)
 if [[ "$FORCE_NATIVE" -eq 0 && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && command -v quickshell >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
     export MC_CAT_DAEMON_PATH="$DAEMON_PY"
     if [[ -n "$SKIN" ]]; then
@@ -63,6 +129,21 @@ if [[ "$FORCE_NATIVE" -eq 0 && -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]] && comma
     exec quickshell -p "$SHELL_QML" "${EXTRA_ARGS[@]}"
 fi
 
+# 2. Pure GNOME Wayland -> use native GNOME Shell extension
+if [[ "$FORCE_NATIVE" -eq 0 && -n "${WAYLAND_DISPLAY:-}" && "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
+    if [[ -n "$SKIN" ]]; then
+        save_skin_config "$SKIN"
+    fi
+    if [[ ! -f "$GNOME_EXT_DST/extension.js" ]]; then
+        install_gnome_ext
+    elif command -v gnome-extensions >/dev/null 2>&1; then
+        gnome-extensions enable "$GNOME_EXT_UUID" >/dev/null 2>&1 || true
+    fi
+    echo "CubeCat is active via GNOME Shell extension ($GNOME_EXT_UUID). Change skins anytime with: ./bin/minecraft-cat-ctl skin <name>"
+    exit 0
+fi
+
+# 3. KDE Plasma (Wayland/X11), Sway, X11 desktops (XFCE/MATE/Cinnamon/i3), or --native
 NATIVE_BIN=""
 if [[ -x "$ROOT_DIR/build/cubecat" ]]; then
     NATIVE_BIN="$ROOT_DIR/build/cubecat"

@@ -21,13 +21,23 @@ Runs natively on **Linux** (Hyprland/Quickshell LayerShell + cross-platform Qt6 
   - Defaults to `jellie` and remembers your chosen skin in `~/.config/minecraft-cat/config.json` (or `%APPDATA%/minecraft-cat/config.json` on Windows).
   - System tray menu (`Cat Skin` / `Sleep / Pause` / `Quit`) in the cross-platform Qt6 build, plus CLI control via `bin/minecraft-cat-ctl`.
 
+## Desktop & OS Support
+
+| Platform / Desktop | Overlay Backend | Cursor Tracking | Notes |
+|---|---|---|---|
+| **Linux — Hyprland** | Quickshell `WlrLayershell` or `cubecat` (`LayerShellQt`) | Hyprland UNIX socket (~125Hz) | Default `./bin/minecraft-cat` |
+| **Linux — KDE Plasma (Wayland)** | `cubecat` (`LayerShellQt`) | Throttled KWin D-Bus script (`org.kde.KWin`) | Automatic when running `cubecat` on KDE Wayland |
+| **Linux — Pure GNOME (Wayland)** | Native GNOME Shell extension (`cubecat@bluspx.dev`) | `global.get_pointer()` | Auto-installed by `./bin/minecraft-cat` (supports GNOME 45–49) |
+| **Linux — X11 (KDE X11, GNOME X11, XFCE, MATE, Cinnamon, i3, etc.)** | `cubecat` transparent `QWidget` | `QCursor::pos()` | Works out of the box across monitors |
+| **Windows (x64)** | `cubecat.exe` transparent `QWidget` | `QCursor::pos()` | System tray skin switcher included |
+| **macOS (Apple Silicon / Intel)** | `CubeCat.app` transparent `QWidget` | `QCursor::pos()` | Menu bar tray skin switcher included |
+
 ## Requirements
 
-- **Hyprland + Quickshell** *(optional native Wayland LayerShell backend)*: `quickshell`, `python3`
-- **Cross-platform Qt6 build (Linux / Windows / macOS)**: `cmake` (3.16+), C++17 compiler, and **Qt6** (`Core`, `Gui`, `Widgets`, `Network`)
+- **Hyprland + Quickshell** *(optional Wayland LayerShell frontend)*: `quickshell`, `python3`
+- **Cross-platform Qt6 build (Linux / Windows / macOS)**: `cmake` (3.16+), C++17 compiler, and **Qt6** (`Core`, `Gui`, `Widgets`, `Network`, plus `DBus` and optional `LayerShellQt` on Linux for KDE Plasma Wayland)
+- **GNOME Wayland**: GNOME Shell 45–49 (`gnome-extensions` CLI optional; uses [gnome-extension/cubecat@bluspx.dev](gnome-extension/cubecat@bluspx.dev))
 - **Sprite re-rendering (optional)**: `python3` + `Pillow`
-
-> **Note on Linux Wayland outside Hyprland:** X11 desktops (and Hyprland Wayland) allow global cursor tracking and click-through overlays. Pure GNOME Wayland restricts global pointer coordinates and arbitrary floating overlays by compositor design.
 
 ## Build & Run
 

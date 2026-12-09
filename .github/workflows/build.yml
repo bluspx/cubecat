@@ -24,10 +24,10 @@ jobs:
             install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake g++ make qt6-base-dev libgl-dev python3 bash
           - name: Fedora
             image: fedora:latest
-            install: dnf install -y -q cmake gcc-c++ qt6-qtbase-devel python3 bash
+            install: dnf install -y -q cmake gcc-c++ qt6-qtbase-devel layer-shell-qt-devel python3 bash
           - name: Arch Linux
             image: archlinux:latest
-            install: pacman -Sy --noconfirm -q cmake gcc make qt6-base python bash
+            install: pacman -Sy --noconfirm -q cmake gcc make qt6-base layer-shell-qt python bash
           - name: Alpine
             image: alpine:latest
             install: apk add --no-cache -q cmake g++ make qt6-qtbase-dev python3 bash
@@ -48,6 +48,7 @@ jobs:
           QT_QPA_PLATFORM=offscreen ./build/cubecat --self-test
           bash -n bin/minecraft-cat
           PYTHONPYCACHEPREFIX=/tmp/pycache python3 -m py_compile daemon/cat_daemon.py bin/minecraft-cat-ctl tools/render_all_skins.py tools/render_minecraft_cat_model.py
+          python3 -m json.tool gnome-extension/cubecat@bluspx.dev/metadata.json >/dev/null
 
       - name: Package Linux binary
         if: matrix.name == 'Ubuntu 24.04'

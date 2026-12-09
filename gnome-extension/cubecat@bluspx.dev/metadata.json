@@ -1,0 +1,8 @@
+{
+  "uuid": "cubecat@bluspx.dev",
+  "name": "CubeCat — Minecraft Cat Companion",
+  "description": "An oneko-inspired 3D isometric Minecraft cat that follows your cursor across monitors on GNOME Wayland and X11.",
+  "shell-version": ["45", "46", "47", "48", "49"],
+  "version": 1,
+  "url": "https://github.com/bluspx/cubecat"
+}
