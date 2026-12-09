@@ -18,10 +18,10 @@ jobs:
         include:
           - name: Ubuntu 24.04
             image: ubuntu:24.04
-            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake g++ qt6-base-dev python3 bash
+            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --fix-missing cmake g++ qt6-base-dev python3 bash || (apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --fix-missing cmake g++ qt6-base-dev python3 bash)
           - name: Debian Bookworm
             image: debian:bookworm-slim
-            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake g++ qt6-base-dev python3 bash
+            install: apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends cmake g++ qt6-base-dev python3 bash
           - name: Fedora
             image: fedora:latest
             install: dnf install -y -q cmake gcc-c++ qt6-qtbase-devel python3 bash
