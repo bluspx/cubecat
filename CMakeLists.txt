@@ -8,6 +8,21 @@ set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
 
+# Xcode 26+ SDKs removed AGL.framework while Qt 6.8 CMake targets still reference it
+if(APPLE)
+    foreach(_qt_target IN ITEMS WrapOpenGL::WrapOpenGL Qt6::Gui Qt6::Widgets)
+        if(TARGET "${_qt_target}")
+            foreach(_prop IN ITEMS INTERFACE_LINK_LIBRARIES INTERFACE_LINK_OPTIONS)
+                get_target_property(_qt_vals "${_qt_target}" "${_prop}")
+                if(_qt_vals)
+                    list(FILTER _qt_vals EXCLUDE REGEX "(^|[ /;-])AGL(\\.framework)?$")
+                    set_target_properties("${_qt_target}" PROPERTIES "${_prop}" "${_qt_vals}")
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+endif()
+
 set(CUBECAT_SOURCES
     src/CatEngine.cpp
     src/CatEngine.h
